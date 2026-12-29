@@ -15,7 +15,7 @@
 
 import { spawn } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -197,6 +197,24 @@ export const nextjsAppAdapter: FrameworkAdapter = {
       }
     }
 
+    // The dev server runs as the per-project sandbox uid, which cannot read
+    // the API source tree (its parent dirs are 0700 root). Copy the fetch
+    // timeout preload into the project so `--require` resolves for that uid.
+    const preloadSrc = path.join(
+      path.dirname(fileURLToPath(import.meta.url)),
+      "nextjs-fetch-timeout.cjs",
+    );
+    const preloadDir = path.join(ctx.projectPath, ".doable");
+    const preloadPath = path.join(preloadDir, "nextjs-fetch-timeout.cjs");
+    try {
+      mkdirSync(preloadDir, { recursive: true });
+      writeFileSync(preloadPath, readFileSync(preloadSrc, "utf-8"), { mode: 0o644 });
+    } catch (err) {
+      console.warn(
+        `[nextjs-adapter] failed to copy fetch-timeout preload: ${err instanceof Error ? err.message : err}`,
+      );
+    }
+
     // Spawn node + next's bin script directly instead of `npx next dev`.
     // On Windows, `npx next dev` = npx.cmd → next.cmd → node.exe. When the
     // intermediate .cmd shells exit (which they do quickly after handing
@@ -227,7 +245,7 @@ export const nextjsAppAdapter: FrameworkAdapter = {
         NODE_OPTIONS: [
           ctx.env?.NODE_OPTIONS,
           "--dns-result-order=ipv4first",
-          `--require ${path.join(path.dirname(fileURLToPath(import.meta.url)), "nextjs-fetch-timeout.cjs")}`,
+          `--require ${preloadPath}`,
         ].filter(Boolean).join(" "),
       },
       readinessSignal: {
