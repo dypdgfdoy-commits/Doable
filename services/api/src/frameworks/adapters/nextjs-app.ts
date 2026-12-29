@@ -10,7 +10,7 @@
  *   - build: `next build`                            -> `.next/standalone/`
  *   - serve: `next start -H {host} -p {port}`        (production runtime)
  *
- * NOT registered yet — wiring lives in `adapters/index.ts` + `init.ts`.
+ * Registered by `init.ts` (enabled by default alongside vite-react).
  */
 
 import { spawn } from "node:child_process";
